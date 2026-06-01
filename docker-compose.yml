@@ -1,0 +1,66 @@
+services:
+
+  # ── 采集服务（唯一运行调度器的实例）────────────────────────────────────────
+  collector:
+    build: .
+    container_name: ph-collector
+    restart: unless-stopped
+    environment:
+      ACCOUNTS: "${ACCOUNTS}"
+      ENABLE_COLLECTOR: "true"
+      DISPLAY_ACCOUNTS: ""
+      INSTANCE_NAME: "全部账户"
+      PORT: "8080"
+      DB_PATH: "data/pearlhash.db"
+      COLLECT_INTERVAL_SECONDS: "${COLLECT_INTERVAL_SECONDS:-300}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/pool/latest')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # 访问 http://<host>:8081
+  frontend-admin:
+    build: .
+    container_name: ph-frontend-a
+    restart: unless-stopped
+    environment:
+      ACCOUNTS: "${ACCOUNTS}"           # 保持与 collector 一致，用于别名解析
+      ENABLE_COLLECTOR: "false"         # 不运行采集，读取 collector 写入的数据
+      DISPLAY_ACCOUNTS: "${FRONTEND_A_ACCOUNTS:-}"
+      INSTANCE_NAME: "${FRONTEND_A_NAME:-视图A}"
+      PORT: "8081"
+      DB_PATH: "data/pearlhash.db"
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./data:/app/data               # 与 collector 共享同一数据库文件
+    depends_on:
+      collector:
+        condition: service_healthy
+
+  # 访问 http://<host>:8082
+  frontend-vastzheng:
+    build: .
+    container_name: ph-frontend-b
+    restart: unless-stopped
+    environment:
+      ACCOUNTS: "${ACCOUNTS}"
+      ENABLE_COLLECTOR: "false"
+      DISPLAY_ACCOUNTS: "${FRONTEND_B_ACCOUNTS:-}"
+      INSTANCE_NAME: "${FRONTEND_B_NAME:-视图B}"
+      PORT: "8082"
+      DB_PATH: "data/pearlhash.db"
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      collector:
+        condition: service_healthy
+

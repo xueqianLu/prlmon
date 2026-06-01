@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PearlHash Monitor</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    :root {
+      --ph-accent: #00d4ff;
+      --ph-success: #00e676;
+      --ph-warning: #ffab40;
+      --ph-danger: #ff5252;
+      --ph-bg: #0d1117;
+      --ph-card: #161b22;
+      --ph-border: #30363d;
+    }
+    body { background: var(--ph-bg); color: #e6edf3; font-family: 'Segoe UI', sans-serif; }
+    .navbar-brand { color: var(--ph-accent) !important; font-weight: 700; font-size: 1.3rem; letter-spacing: 1px; }
+    .instance-badge { display: inline-block; background: rgba(0,212,255,.15); color: var(--ph-accent); border: 1px solid rgba(0,212,255,.3); border-radius: 20px; padding: 2px 10px; font-size: .75rem; margin-left: 8px; vertical-align: middle; }
+    .card { background: var(--ph-card); border: 1px solid var(--ph-border); border-radius: 12px; }
+    .stat-card { transition: transform .2s; }
+    .stat-card:hover { transform: translateY(-2px); }
+    .stat-value { font-size: 1.8rem; font-weight: 700; color: var(--ph-accent); }
+    .stat-label { font-size: .78rem; color: #8b949e; text-transform: uppercase; letter-spacing: .5px; }
+    .section-title { font-size: 1rem; font-weight: 600; color: var(--ph-accent); border-left: 3px solid var(--ph-accent); padding-left: 10px; margin-bottom: 1rem; }
+    .miner-card { border-left: 3px solid var(--ph-accent); }
+    .miner-card .card-header { background: rgba(0,212,255,.07); font-weight: 600; }
+    .table-dark { --bs-table-bg: var(--ph-card); }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ph-success); display: inline-block; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+    .plotly-chart { border-radius: 10px; overflow: hidden; }
+    #loading { position: fixed; inset: 0; background: rgba(13,17,23,.95); z-index: 9999; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+    .spinner { width: 48px; height: 48px; border: 4px solid var(--ph-border); border-top-color: var(--ph-accent); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .account-tab-btn.active { background: var(--ph-accent) !important; color: #000 !important; border-color: var(--ph-accent) !important; }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div style="color: var(--ph-accent);">Loading PearlHash Monitor…</div>
+</div>
+
+<nav class="navbar navbar-dark px-3 py-2" style="background: var(--ph-card); border-bottom: 1px solid var(--ph-border);">
+  <span class="navbar-brand">
+    <i class="bi bi-gem me-2"></i>PearlHash Monitor
+    {% if instance_name %}
+    <span class="instance-badge">{{ instance_name }}</span>
+    {% endif %}
+  </span>
+  <div class="d-flex align-items-center gap-3">
+    <span class="sync-dot"></span>
+    <small id="last-sync" class="text-secondary">Syncing…</small>
+    <button class="btn btn-sm btn-outline-info" onclick="refreshAll()"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <div class="section-title"><i class="bi bi-broadcast me-2"></i>Pool Global Stats</div>
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-globe me-1"></i>Network Hashrate</div>
+        <div class="stat-value" id="network-hashrate">—</div>
+        <small class="text-secondary">EH/s</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-lightning me-1"></i>Pool Hashrate</div>
+        <div class="stat-value" id="pool-hashrate">—</div>
+        <small class="text-secondary">EH/s</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-pie-chart me-1"></i>Pool / Network</div>
+        <div class="stat-value" id="pool-share">—</div>
+        <small class="text-secondary">%</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-people me-1"></i>Total Accounts</div>
+        <div class="stat-value" id="pool-accounts">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-hdd-stack me-1"></i>Total Workers</div>
+        <div class="stat-value" id="pool-workers">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-clock me-1"></i>Last Sync</div>
+        <div class="stat-value" id="pool-sync" style="font-size:1rem">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title"><i class="bi bi-graph-up me-2"></i>Pool Historical Trends</div>
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-lg-6">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <small class="text-secondary">Hashrate — Pool vs Network (EH/s)</small>
+          <select class="form-select form-select-sm w-auto bg-dark text-light border-secondary" id="pool-hours" onchange="loadPoolHistory()">
+            <option value="6">6h</option>
+            <option value="24" selected>24h</option>
+            <option value="72">3d</option>
+            <option value="168">7d</option>
+          </select>
+        </div>
+        <div id="chart-pool-hashrate" class="plotly-chart" style="height:260px"></div>
+      </div>
+    </div>
+    <div class="col-12 col-lg-6">
+      <div class="card p-3">
+        <small class="text-secondary d-block mb-2">Accounts vs Workers</small>
+        <div id="chart-pool-accounts" class="plotly-chart" style="height:260px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title"><i class="bi bi-gpu-card me-2"></i>GPU Benchmarks
+    <small class="text-secondary fw-normal ms-2" style="font-size:.72rem">
+      lpminer · source: pearl.luckypool.io/benchmarks
+    </small>
+  </div>
+  <div class="card mb-4 p-3">
+    <div class="table-responsive">
+      <table class="table table-sm table-dark table-hover align-middle mb-0">
+        <thead><tr>
+          <th>GPU</th>
+          <th class="text-end">Hashrate (TH/s)</th>
+          <th class="text-end">Power (W)</th>
+          <th class="text-end">Efficiency (TH/s/W)</th>
+          <th class="text-end">vs 4090</th>
+        </tr></thead>
+        <tbody id="benchmark-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section-title"><i class="bi bi-cpu me-2"></i>Miner Dashboard</div>
+  <div class="row g-3 mb-4" id="miner-cards"></div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-lg-7">
+      <div class="card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <small class="text-secondary">Hashrate Comparison</small>
+          <select class="form-select form-select-sm w-auto bg-dark text-light border-secondary" id="miner-hours" onchange="loadMinerHashrateHistory()">
+            <option value="6">6h</option>
+            <option value="24" selected>24h</option>
+            <option value="72">3d</option>
+            <option value="168">7d</option>
+          </select>
+        </div>
+        <div id="chart-miner-hashrate" class="plotly-chart" style="height:280px"></div>
+      </div>
+    </div>
+    <div class="col-12 col-lg-5">
+      <div class="card p-3">
+        <small class="text-secondary d-block mb-2">Income per Epoch</small>
+        <div id="chart-income" class="plotly-chart" style="height:280px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title"><i class="bi bi-server me-2"></i>Worker Details</div>
+  <div class="card mb-4 p-3">
+    <div class="d-flex gap-2 flex-wrap mb-3" id="worker-tabs"></div>
+    <div class="table-responsive">
+      <table class="table table-sm table-dark table-hover align-middle mb-0">
+        <thead><tr>
+          <th>Worker</th><th>IP</th><th>Version</th><th>Hashrate</th><th>GPUs</th>
+        </tr></thead>
+        <tbody id="worker-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section-title"><i class="bi bi-arrow-up-circle me-2"></i>Recent Withdrawals</div>
+  <div class="card p-3 mb-5">
+    <div class="table-responsive">
+      <table class="table table-sm table-dark table-hover align-middle mb-0">
+        <thead><tr>
+          <th>Account</th><th>Timestamp</th><th>Amount (PRL)</th><th>Type</th>
+        </tr></thead>
+        <tbody id="withdrawal-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const COLORS = ['#00d4ff','#00e676','#ffab40','#ff5252','#b39ddb','#80cbc4'];
+const PH = 1e15, TH = 1e12;
+
+let ACCOUNT_MAP = {};
+
+function fmtHash(h) {
+  if (!h) return '0 H/s';
+  if (h >= PH) return (h/PH).toFixed(3) + ' PH/s';
+  if (h >= TH) return (h/TH).toFixed(3) + ' TH/s';
+  return h.toFixed(0) + ' H/s';
+}
+function fmtPRL(v) { return v ? v.toFixed(4) + ' PRL' : '0 PRL'; }
+function fmtTs(ms) { return ms ? new Date(ms).toLocaleString() : '—'; }
+function accName(addr) { return ACCOUNT_MAP[addr]?.display_name || (addr.slice(0,12)+'…'+addr.slice(-6)); }
+function accUrl(addr) { return ACCOUNT_MAP[addr]?.pool_url || `https://pearlhash.xyz/miner/${addr}`; }
+
+const plotLayout = (extra={}) => Object.assign({
+  paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  font:{color:'#8b949e', size:11},
+  margin:{t:10,b:40,l:55,r:20},
+  xaxis:{gridcolor:'#21262d', linecolor:'#30363d', tickfont:{size:10}},
+  yaxis:{gridcolor:'#21262d', linecolor:'#30363d', tickfont:{size:10}},
+  legend:{bgcolor:'transparent', font:{size:10}},
+  hovermode:'x unified',
+}, extra);
+const plotConfig = {displayModeBar:false, responsive:true};
+
+async function loadPoolLatest() {
+  const d = await fetch('/api/pool/latest').then(r=>r.json());
+  document.getElementById('pool-hashrate').textContent = d.hashrate_ehs ? d.hashrate_ehs.toFixed(4) : '—';
+  document.getElementById('network-hashrate').textContent = d.network_hashrate_ehs ? d.network_hashrate_ehs.toFixed(4) : '—';
+  document.getElementById('pool-share').textContent = d.pool_share_pct ? d.pool_share_pct.toFixed(2) : '—';
+  document.getElementById('pool-accounts').textContent = d.total_accounts ?? '—';
+  document.getElementById('pool-workers').textContent = d.total_workers ?? '—';
+  document.getElementById('pool-sync').textContent = d.collected_at ? fmtTs(d.collected_at) : '—';
+  document.getElementById('last-sync').textContent = d.collected_at ? 'Synced ' + fmtTs(d.collected_at) : 'No data';
+}
+
+async function loadPoolHistory() {
+  const hours = document.getElementById('pool-hours').value;
+  const rows = await fetch(`/api/pool/history?hours=${hours}`).then(r=>r.json());
+  const ts = rows.map(r => new Date(r.ts));
+  Plotly.react('chart-pool-hashrate', [{
+    x:ts, y:rows.map(r=>r.hashrate_ehs),
+    mode:'lines', line:{color:COLORS[0],width:2}, fill:'tozeroy',
+    fillcolor:'rgba(0,212,255,0.08)', name:'Pool (EH/s)',
+    hovertemplate:'%{y:.4f} EH/s<extra>Pool</extra>'
+  },{
+    x:ts, y:rows.map(r=>r.network_hashrate_ehs),
+    mode:'lines', line:{color:COLORS[2],width:2,dash:'dot'}, name:'Network (EH/s)',
+    hovertemplate:'%{y:.4f} EH/s<extra>Network</extra>'
+  }], plotLayout(), plotConfig);
+  Plotly.react('chart-pool-accounts', [
+    {x:ts, y:rows.map(r=>r.total_accounts), name:'Accounts', mode:'lines', line:{color:COLORS[1],width:2}},
+    {x:ts, y:rows.map(r=>r.total_workers), name:'Workers', mode:'lines', line:{color:COLORS[2],width:2,dash:'dot'}, yaxis:'y2'},
+  ], plotLayout({
+    yaxis:{title:'Accounts',gridcolor:'#21262d'},
+    yaxis2:{title:'Workers',overlaying:'y',side:'right',gridcolor:'transparent'},
+  }), plotConfig);
+}
+
+async function loadMinerCards() {
+  const data = await fetch('/api/accounts/summary').then(r=>r.json());
+  const container = document.getElementById('miner-cards');
+  container.innerHTML = '';
+  data.forEach((m, i) => {
+    const col = document.createElement('div');
+    col.className = 'col-12 col-md-6 col-xl-4';
+    const nameHtml = m.alias
+      ? `<span style="color:${COLORS[i%COLORS.length]}">${m.alias}</span><small class="text-secondary ms-1" style="font-size:.72rem">${m.account_short}</small>`
+      : `<span>${m.account_short}</span>`;
+    col.innerHTML = `
+      <div class="card miner-card h-100" style="border-left-color:${COLORS[i%COLORS.length]}">
+        <div class="card-header d-flex justify-content-between align-items-center py-2">
+          <span><i class="bi bi-person-badge me-2" style="color:${COLORS[i%COLORS.length]}"></i>${nameHtml}</span>
+          <a href="${m.pool_url}" target="_blank" rel="noopener"
+             class="badge text-decoration-none"
+             style="background:${COLORS[i%COLORS.length]}20;color:${COLORS[i%COLORS.length]};border:1px solid ${COLORS[i%COLORS.length]}40">
+            <i class="bi bi-box-arrow-up-right me-1"></i>矿池详情
+          </a>
+        </div>
+        <div class="card-body py-2">
+          <div class="row g-2">
+            ${metricBox('Hashrate', m.hashrate_fmt, 'bi-lightning')}
+            ${metricBox('Workers / GPUs', `${m.connected_workers} / ${m.gpu_count}`, 'bi-hdd-stack')}
+            ${metricBox('Pending Rewards', fmtPRL(m.pending_total), 'bi-hourglass-split')}
+            ${metricBox("Today's Income", fmtPRL(m.today_income), 'bi-calendar-day')}
+            ${metricBox('Lifetime Earned', fmtPRL(m.lifetime_income), 'bi-trophy')}
+            ${metricBox('Total Withdrawn', fmtPRL(m.lifetime_withdrawn), 'bi-arrow-up-circle')}
+          </div>
+        </div>
+      </div>`;
+    container.appendChild(col);
+  });
+}
+
+function metricBox(label, value, icon) {
+  return `<div class="col-6"><div class="p-2 rounded" style="background:rgba(255,255,255,0.03)">
+    <div class="text-secondary" style="font-size:.72rem"><i class="bi ${icon} me-1"></i>${label}</div>
+    <div style="font-size:.88rem;font-weight:600">${value}</div>
+  </div></div>`;
+}
+
+async function loadMinerHashrateHistory() {
+  const hours = document.getElementById('miner-hours').value;
+  const data = await fetch(`/api/accounts/hashrate_history?hours=${hours}`).then(r=>r.json());
+  const traces = Object.entries(data).map(([acc, rows], i) => ({
+    x: rows.map(r=>new Date(r.ts)), y: rows.map(r=>r.hashrate/PH),
+    name: accName(acc), mode:'lines', line:{color:COLORS[i%COLORS.length],width:2},
+    hovertemplate:'%{y:.3f} PH/s<extra>'+accName(acc)+'</extra>',
+  }));
+  Plotly.react('chart-miner-hashrate', traces, plotLayout({yaxis:{title:'PH/s',gridcolor:'#21262d'}}), plotConfig);
+}
+
+async function loadIncomeChart() {
+  const data = await fetch('/api/accounts/income_history').then(r=>r.json());
+  const traces = Object.entries(data).map(([acc, rows], i) => ({
+    x: rows.map(r=>new Date(r.ts)), y: rows.map(r=>r.amount),
+    name: accName(acc), type:'bar', marker:{color:COLORS[i%COLORS.length],opacity:0.8},
+    hovertemplate:'%{y:.4f} PRL<extra></extra>',
+  }));
+  Plotly.react('chart-income', traces, plotLayout({barmode:'group',yaxis:{title:'PRL',gridcolor:'#21262d'}}), plotConfig);
+}
+
+async function loadWorkerTabs() {
+  const {accounts} = await fetch('/api/config/accounts').then(r=>r.json());
+  ACCOUNT_MAP = {};
+  accounts.forEach(a => { ACCOUNT_MAP[a.address] = a; });
+
+  const tabsEl = document.getElementById('worker-tabs');
+  tabsEl.innerHTML = '';
+  accounts.forEach((acc, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-sm btn-outline-secondary account-tab-btn';
+    btn.innerHTML = acc.alias ? `<i class="bi bi-cpu me-1"></i>${acc.alias}` : `<i class="bi bi-cpu me-1"></i>${acc.account_short}`;
+    btn.title = acc.address;
+    btn.onclick = () => {
+      document.querySelectorAll('.account-tab-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      loadWorkers(acc.address);
+    };
+    if (i === 0) btn.classList.add('active');
+    tabsEl.appendChild(btn);
+
+    const link = document.createElement('a');
+    link.href = acc.pool_url; link.target = '_blank'; link.rel = 'noopener';
+    link.className = 'btn btn-sm btn-outline-info';
+    link.title = '在矿池查看 ' + acc.display_name;
+    link.innerHTML = '<i class="bi bi-box-arrow-up-right"></i>';
+    tabsEl.appendChild(link);
+  });
+  if (accounts.length) loadWorkers(accounts[0].address);
+}
+
+async function loadWorkers(account) {
+  const data = await fetch(`/api/accounts/workers?account=${encodeURIComponent(account)}`).then(r=>r.json());
+  const tbody = document.getElementById('worker-table-body');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-3">No workers found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(w => `<tr>
+    <td><span class="badge bg-secondary">${w.worker_name||'—'}</span></td>
+    <td><small class="text-secondary">${w.ip||'—'}</small></td>
+    <td><small>${w.version||'—'}</small></td>
+    <td><strong style="color:var(--ph-accent)">${w.hashrate_fmt}</strong></td>
+    <td><span class="badge" style="background:rgba(0,230,118,.15);color:#00e676">${w.gpu_count} GPU</span></td>
+  </tr>`).join('');
+}
+
+async function loadWithdrawals() {
+  const data = await fetch('/api/accounts/withdrawals').then(r=>r.json());
+  const tbody = document.getElementById('withdrawal-table-body');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary py-3">No withdrawals yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(w => `<tr>
+    <td><a href="${w.pool_url}" target="_blank" rel="noopener" class="text-decoration-none" style="color:var(--ph-accent)" title="${w.account}">
+      <i class="bi bi-box-arrow-up-right me-1" style="font-size:.75rem"></i>${w.display_name}
+    </a></td>
+    <td><small>${fmtTs(w.ts)}</small></td>
+    <td><strong style="color:var(--ph-warning)">${fmtPRL(w.amount)}</strong></td>
+    <td><span class="badge bg-warning text-dark">${w.reason}</span></td>
+  </tr>`).join('');
+}
+
+async function loadBenchmarks() {
+  const data = await fetch('/api/benchmarks').then(r=>r.json());
+  const tbody = document.getElementById('benchmark-table-body');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-3">No benchmark data</td></tr>';
+    return;
+  }
+  const ref = data.find(d => d.gpu === '4090');
+  const refHash = ref ? ref.hashrate_ths : data[0].hashrate_ths;
+  tbody.innerHTML = data.map(d => {
+    const pct = refHash ? (d.hashrate_ths / refHash * 100) : 0;
+    const isRef = d.gpu === '4090';
+    return `<tr${isRef ? ' style="background:rgba(0,212,255,0.06)"' : ''}>
+      <td><span class="badge" style="background:rgba(0,212,255,.15);color:var(--ph-accent);font-size:.85rem">${d.gpu}</span></td>
+      <td class="text-end"><strong style="color:var(--ph-accent)">${d.hashrate_ths.toFixed(0)}</strong></td>
+      <td class="text-end">${d.power_w.toFixed(0)}</td>
+      <td class="text-end"><span style="color:#00e676">${d.efficiency.toFixed(3)}</span></td>
+      <td class="text-end"><small class="text-secondary">${pct.toFixed(0)}%</small></td>
+    </tr>`;
+  }).join('');
+}
+
+async function refreshAll() {
+  await Promise.all([loadPoolLatest(), loadPoolHistory(), loadMinerCards(), loadMinerHashrateHistory(), loadIncomeChart(), loadWithdrawals(), loadBenchmarks()]);
+}
+
+async function init() {
+  const {accounts} = await fetch('/api/config/accounts').then(r=>r.json());
+  ACCOUNT_MAP = {};
+  accounts.forEach(a => { ACCOUNT_MAP[a.address] = a; });
+  await refreshAll();
+  await loadWorkerTabs();
+  document.getElementById('loading').style.display = 'none';
+  setInterval(refreshAll, 60000);
+}
+
+init();
+</script>
+</body>
+</html>
